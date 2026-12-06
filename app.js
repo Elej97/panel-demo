@@ -34,7 +34,7 @@
   const SUB = { daily: 'Seçilen günün tüm işlemleri tek tabloda.', patients: 'Hasta bulun, yeni kayıt açın ve ödemelerini takip edin.', installments: 'Ödemeler en eski taksitten başlayarak otomatik karşılanır.', inventory: 'Cihaz, pil ve diğer ürünlerin fiyatı, barkodu, seri numarası ve stoğu.', products: 'Müşterilerin web sitesinde gördüğü ürün kataloğu.', reminders: 'Otomatik ve elle eklenen hatırlatmalar.', cash: 'Seçilen günün kasası, tahsilatları ve masrafları.', revenue: 'Aylık ciro; satılan cihaz ve pil adetleri.' };
   const SUBTABS = { patients: [['patients', 'Hasta rehberi'], ['installments', 'Ödeme planları']], inventory: [['inventory', 'Stok ve fiyatlar'], ['products', 'Web sitesi ürünleri']], cash: [['cash', 'Kasa ve masraflar'], ['revenue', 'Ciro raporu']] };
 
-  const S = { auth: sessionStorage.getItem('demo-auth') === '1', tab: 'daily', day: D.today, search: '', filter: 'all', page: 1, modal: null };
+  const S = { auth: sessionStorage.getItem('demo-auth') === '1', tab: 'daily', day: D.today, search: '', filter: 'all', page: 1, modal: null, form: null };
   const set = patch => { Object.assign(S, patch); render(); };
 
   /* ---------- Sayfalar ---------- */
@@ -130,13 +130,33 @@
     </div></div></div>`;
   }
 
-  function formModal(kind) {
-    const f = (l, ph = '', type = 'text') => `<label class="kr-field"><span>${l}</span><input type="${type}" placeholder="${ph}"></label>`;
-    return `<div class="kr-overlay" data-close><div class="kr-modal"><div class="kr-modal-head"><div><div class="kr-eyebrow">YENİ KAYIT</div><h2>${kind === 'device' ? 'İşitme cihazı kaydı' : 'Pil reçete kaydı'}</h2></div><button class="kr-close" data-close>×</button></div>
-    <div class="kr-form-tabs"><button class="active">Kişisel bilgiler</button><button>${kind === 'device' ? 'Cihaz' : 'Reçete'}</button><button>Ödeme planı</button><button>Belgeler</button></div>
-    <div class="kr-modal-body"><div class="kr-form-grid">${f('Ad soyad', 'Örn. Ayşe Yılmaz')}${f('TC kimlik no', '11 haneli')}${f('Telefon', '05XX XXX XX XX')}${f('Doğum tarihi', '', 'date')}
-    ${kind === 'device' ? `<label class="kr-field"><span>Cihaz</span><select>${D.devices.filter(d => d.cat === 'Cihaz').map(d => `<option>${d.name}</option>`).join('')}</select></label>${f('Seri numarası', 'Barkod okutun')}${f('Satış fiyatı', '₺')}${f('Peşinat', '₺')}` : `<label class="kr-field"><span>Pil tipi</span><select><option>13 numara</option><option>312 numara</option><option>10 numara</option><option>675 numara</option></select></label>${f('Reçete tarihi', '', 'date')}`}
-    </div></div><div class="kr-modal-foot"><span>Zorunlu alanlar işaretlidir.</span><div class="kr-actions" style="margin:0"><button class="kr-button secondary" data-close>Vazgeç</button><button class="kr-button" data-demo>Kaydet</button></div></div></div></div>`;
+  function formPage(kind) {
+    const td = D.today;
+    const f = (l, o = {}) => `<label class="kr-field ${o.cls || ''}"><span>${l}${o.req ? ' <i>*</i>' : ''}</span>${o.sel ? `<select>${o.sel.map(x => `<option>${x}</option>`).join('')}</select>` : o.area ? '<textarea rows="4"></textarea>' : `<input type="${o.type || 'text'}" placeholder="${o.ph || ''}" ${o.val ? `value="${o.val}"` : ''}>`}${o.hint ? `<small>${o.hint}</small>` : ''}</label>`;
+    const row = (...x) => `<div class="hf-row">${x.join('')}</div>`;
+    const head = (n, t, act = '') => `<div class="hf-head"><h2><b>${n}</b>${t}</h2>${act}</div>`;
+    const models = ['Cihaz seçin', ...D.devices.filter(d => d.cat === 'Cihaz').map(d => d.name)];
+    const device = (i, side) => `<div class="hf-box"><div class="hf-box-head"><b>${i}. cihaz</b><button class="kr-link" data-demo>Temizle</button></div>
+      <div class="hf-row hf-dev">${f('Kulak', { sel: side === 'Sağ' ? ['Sağ', 'Sol'] : ['Sol', 'Sağ'] })}${f('Cihaz modeli', { sel: models })}${f('Teslim tarihi', { type: 'date' })}</div>
+      <div class="hf-row hf-ser">${f('Seri no / barkod', { ph: 'Seri numarası', hint: 'Barkodu okutursanız model ve seri kendiliğinden seçilir' })}${f('Reçete no', { ph: 'Cihaz reçete no' })}</div></div>`;
+    const battery = `<div class="hf-box"><div class="hf-box-head"><b>1. reçeteli pil teslimi</b><button class="kr-link" data-demo>Kaldır</button></div>
+      <div class="hf-row hf-3">${f('Teslim tarihi', { type: 'date', val: td, req: 1 })}${f('Hangi kulak?', { sel: ['Seçin', 'Sağ', 'Sol', 'Çift taraf'], req: 1 })}${f('Pil numarası', { sel: ['Seçin', '10', '13', '312', '675'], req: 1 })}</div>
+      <div class="hf-row hf-3">${f('Reçete no', { req: 1 })}${f('Verilen pil sayısı', { req: 1, hint: 'Kulak seçince otomatik dolar' })}<span></span></div>
+      ${kind === 'battery' ? `<hr>${row(f('Stoktan düşülecek pil (isteğe bağlı)', { sel: ['Stoktan düşme', ...D.devices.filter(d => d.cat === 'Pil').map(d => d.name)] }), '<span></span>')}${f('Not (isteğe bağlı)')}` : ''}</div>`;
+    const patient = `<section class="hf-card">${head(1, 'Hasta bilgileri')}${f('İsim soyisim', { req: 1 })}${row(f('Telefon'), f('TC kimlik no'))}${f('Adres')}${row(f('Yakınının adı'), f('Yakınlık', { ph: 'Oğlu, eşi…' }))}${f('Yakınının telefonu')}
+      ${kind === 'device' ? f('Şikâyetleri') + row(f('Mesleği'), f('Kulak ameliyatı', { ph: 'Yok / açıklama' })) + f('İşitme cihazı geçmişi') : ''}</section>`;
+    const mid = kind === 'device'
+      ? `<section class="hf-card">${head(2, 'Cihazlar', '<button class="kr-link" data-demo>＋ Cihaz satırı</button>')}${device(1, 'Sağ')}${device(2, 'Sol')}<div class="hf-sep"></div>${head(3, 'Pil (reçeteli)', '<button class="kr-link" data-demo>＋ Pil teslimi</button>')}${battery}</section>`
+      : `<section class="hf-card">${head(2, 'Mevcut cihazı')}${f('Kullandığı cihaz (isteğe bağlı)', { ph: 'Marka, model, kulak…' })}<div class="hf-sep"></div>${head(3, 'Pil (reçeteli)', '<button class="kr-link" data-demo>＋ Pil teslimi</button>')}${battery}</section>`;
+    const right = kind === 'device'
+      ? `<section class="hf-card">${head(4, 'Satış ve ödeme')}${row(f('Anlaşılan ücret (₺)', { hint: 'Liste fiyatından otomatik' }), f('Satış tarihi', { type: 'date', val: td }))}${f('Şimdi alınan ödeme (₺)')}
+         <div class="hf-row hf-inst">${f('Taksit', { ph: 'Sayı' })}${f('İlk taksit', { type: 'date', val: td })}<button class="kr-button hf-red" data-demo>Oluştur</button></div><div class="hf-sep"></div>
+         ${head(5, 'Notlar')}${f('Ek notlar', { area: 1 })}${row(f('Fatura no'), f('Yanında verilenler'))}${row(f('Teslim eden'), f('Teslim alan'))}</section>`
+      : `<section class="hf-card"><div class="hf-info">Pil reçete kaydında ücret alanı yoktur. Reçetesiz pil satışını Günlük işlemler tablosundan hastayı seçerek girebilirsiniz.</div><div class="hf-sep"></div>${head(4, 'Notlar')}${f('Ek notlar', { area: 1 })}</section>`;
+    return `<div class="hf"><div class="hf-top"><div class="hf-title"><div class="kr-eyebrow">HASTA KAYDI</div><h1>Yeni hasta kaydı</h1></div>
+      <div class="hf-kind"><button data-kind="device" class="${kind === 'device' ? 'active' : ''}"><b>İşitme cihazı kaydı</b><small>Cihaz + pil bilgileri</small></button><button data-kind="battery" class="${kind === 'battery' ? 'active' : ''}"><b>Pil reçete kaydı</b><small>Yalnızca pil bilgileri</small></button></div>
+      <div class="hf-actions"><button class="kr-button secondary" data-cancel>Vazgeç</button><button class="kr-button hf-red" data-demo>✓ Kaydet</button></div></div>
+      <div class="hf-grid">${patient}${mid}${right}</div></div>`;
   }
 
   /* ---------- Çizim ---------- */
@@ -152,13 +172,13 @@
     const section = PARENT[S.tab] || S.tab, showDay = ['daily', 'cash'].includes(S.tab), sub = SUBTABS[section];
     const daysLeft = Math.ceil((end - new Date()) / 864e5);
     root.innerHTML = `<div class="kr-app"><aside class="kr-sidebar"><div class="kr-brand"><img class="kr-brand-logo" src="images/logo.png" alt=""><div>Kapadokya<small>İŞİTME MERKEZİ</small></div></div>
-    <div class="kr-side-label">ÇALIŞMA ALANI</div><nav>${NAV.map(([id, ic, l]) => `<button data-go="${id}" class="${section === id ? 'active' : ''}"><span>${ic}</span>${l}${id === 'reminders' ? `<em class="kr-nav-count">${D.reminders.filter(r => r.day <= D.today).length}</em>` : ''}</button>`).join('')}</nav>
+    <div class="kr-side-label">ÇALIŞMA ALANI</div><nav>${NAV.map(([id, ic, l]) => `<button data-go="${id}" class="${section === id && !S.form ? 'active' : ''}"><span>${ic}</span>${l}${id === 'reminders' ? `<em class="kr-nav-count">${D.reminders.filter(r => r.day <= D.today).length}</em>` : ''}</button>`).join('')}</nav>
     <div class="kr-side-bottom"><span class="kr-avatar">OD</span><div>Odyolog<small>Yetkili yönetici</small></div><button data-logout title="Çıkış">↪</button></div></aside>
-    <div class="kr-workspace"><header class="kr-topbar"><button class="kr-menu" data-menu>☰</button><span>Yönetim paneli <span class="kr-muted">/ ${TITLE[S.tab]}</span></span><span class="kr-topbar-actions"><span class="kr-demo-note">Demo · ${daysLeft} gün kaldı</span><button class="kr-button kr-logout" data-logout>Çıkış</button></span></header>
-    <main class="kr-main"><div class="kr-page-heading"><div><div class="kr-eyebrow">${fmtDay(D.today).toUpperCase()}</div><h1>${TITLE[S.tab]}</h1><p>${SUB[S.tab]}</p></div>${showDay ? dayPicker() : ''}</div>
+    <div class="kr-workspace"><header class="kr-topbar"><button class="kr-menu" data-menu>☰</button><span>Yönetim paneli <span class="kr-muted">/ ${S.form ? 'Yeni hasta kaydı' : TITLE[S.tab]}</span></span><span class="kr-topbar-actions"><span class="kr-demo-note">Demo · ${daysLeft} gün kaldı</span><button class="kr-button kr-logout" data-logout>Çıkış</button></span></header>
+    <main class="kr-main ${S.form ? 'kr-wide' : ''}">${S.form ? formPage(S.form) : `<div class="kr-page-heading"><div><div class="kr-eyebrow">${fmtDay(D.today).toUpperCase()}</div><h1>${TITLE[S.tab]}</h1><p>${SUB[S.tab]}</p></div>${showDay ? dayPicker() : ''}</div>
     ${sub ? `<div class="kr-section-tabs">${sub.map(([id, l]) => `<button data-go="${id}" class="${S.tab === id ? 'active' : ''}">${l}</button>`).join('')}</div>` : ''}
-    ${PAGES[S.tab]()}</main><footer class="kr-footer">Kapadokya İşitme Merkezi · Yönetim paneli demo sürümü · Tüm veriler örnektir.</footer></div></div>
-    ${S.modal ? (S.modal.kind === 'patient' ? patientModal(D.patients.find(p => p.id === S.modal.id)) : formModal(S.modal.kind)) : ''}`;
+    ${PAGES[S.tab]()}`}</main><footer class="kr-footer">Kapadokya İşitme Merkezi · Yönetim paneli demo sürümü · Tüm veriler örnektir.</footer></div></div>
+    ${S.modal ? patientModal(D.patients.find(p => p.id === S.modal.id)) : ''}`;
     const fl = document.getElementById('filter'); if (fl) fl.value = S.filter;
   }
 
@@ -166,15 +186,17 @@
   const shift = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return D.iso(x); };
   document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'login') { sessionStorage.setItem('demo-auth', '1'); set({ auth: true }); } });
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-go],[data-demo],[data-open],[data-new],[data-close],[data-shift],[data-today],[data-page],[data-logout],[data-menu],.kr-form-tabs button');
+    const t = e.target.closest('[data-go],[data-demo],[data-open],[data-new],[data-close],[data-shift],[data-today],[data-page],[data-logout],[data-menu],[data-kind],[data-cancel],.kr-form-tabs button');
     if (!t) return;
     if (t.matches('.kr-form-tabs button')) { t.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('active', b === t)); return; }
     if (t.dataset.close !== undefined && t !== e.target && !t.matches('button')) return;
     if (t.dataset.close !== undefined) return set({ modal: null });
     if (t.dataset.demo !== undefined) return demoWarn();
-    if (t.dataset.go) { document.body.classList.remove('menu-open'); return set({ tab: t.dataset.go, modal: null, page: 1 }); }
+    if (t.dataset.go) { document.body.classList.remove('menu-open'); return set({ tab: t.dataset.go, modal: null, form: null, page: 1 }); }
     if (t.dataset.open) return set({ modal: { kind: 'patient', id: t.dataset.open } });
-    if (t.dataset.new) return set({ modal: { kind: t.dataset.new } });
+    if (t.dataset.new) { scrollTo(0, 0); return set({ form: t.dataset.new, modal: null }); }
+    if (t.dataset.kind) return set({ form: t.dataset.kind });
+    if (t.dataset.cancel !== undefined) return set({ form: null });
     if (t.dataset.shift) return set({ day: shift(S.day, +t.dataset.shift) });
     if (t.dataset.today !== undefined) return set({ day: D.today });
     if (t.dataset.page) return set({ page: +t.dataset.page });
